@@ -1,0 +1,202 @@
+﻿@page "/FormKyc"
+@inject HttpClient Http
+@using Microsoft.AspNetCore.Components.Forms
+@rendermode InteractiveServer
+<h3>KYC Form</h3>
+
+<EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div class="mb-2">
+        <label>Full Name:</label>
+        <InputText @bind-Value="formModel.fullName" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <label>Date of Birth:</label>
+        <InputDate @bind-Value="formModel.DOB" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <label>Email:</label>
+        <InputText @bind-Value="formModel.email" class="form-control" />
+    </div>
+
+    <div class="mb-2">
+        <label>Phone:</label>
+        <InputText @bind-Value="formModel.phone" class="form-control" />
+    </div>
+
+    <div class="mb-2">
+        <label>Province:</label>
+        <InputSelect @bind-Value="formModel.provinceId" @bind-Value:after="ProvinceChanged" TValue="int" class="form-control">
+            <option value="0">-- Select Province --</option>
+            @foreach (var p in provinces)
+            {
+                <option value="@p.provinceId">@p.provinceName</option>
+            }
+        </InputSelect>
+    </div>
+    <div class="mb-2">
+        <label>District:</label>
+        <InputSelect @bind-Value="formModel.districtId" @bind-Value:after="DistrictChanged" TValue="int" class="form-control" disabled="@(!districts.Any())">
+            <option value="0">-- Select District --</option>
+            @foreach (var d in districts)
+            {
+                <option value="@d.districtId">@d.districtName</option>
+            }
+        </InputSelect>
+    </div>
+    <div class="mb-2">
+        <label>Municipality:</label>
+        <InputSelect @bind-Value="formModel.municipalityId" TValue="int" class="form-control" disabled="@(!municipalities.Any())">
+            <option value="0">-- Select Municipality --</option>
+            @foreach (var m in municipalities)
+            {
+                <option value="@m.municipalityId">@m.municipalityName</option>
+            }
+        </InputSelect>
+    </div>
+
+    <div class="mb-2">
+        <label>Ward No:</label>
+        <InputText @bind-Value="formModel.wardNo" class="form-control" />
+    </div>
+
+    <div class="mb-2">
+        <label>Tole:</label>
+        <InputText @bind-Value="formModel.tole" class="form-control" />
+    </div>
+
+    <br />
+    <button type="submit" class="btn btn-primary">Submit</button>
+</EditForm>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <p style="color:darkred; padding-top:10px; ">@message</p>
+}
+
+@code {
+    private FormModel formModel = new();
+    private List<ProvinceDto> provinces = new();
+    private List<DistrictDto> districts = new();
+    private List<MunicipalityDto> municipalities = new();
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            provinces = await Http.GetFromJsonAsync<List<ProvinceDto>>("api/Form/Province") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading provinces: {ex.Message}");
+        }
+    }
+
+    private async Task ProvinceChanged()
+    {
+        Console.WriteLine($"Province selected: {formModel.provinceId}");
+        districts.Clear();
+        municipalities.Clear();
+        formModel.districtId = 0;
+        formModel.municipalityId = 0;
+
+        if (formModel.provinceId > 0)
+        {
+            try
+            {
+                districts = await Http.GetFromJsonAsync<List<DistrictDto>>($"api/Form/District/{formModel.provinceId}") ?? new();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading districts: {ex.Message}");
+            }
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task DistrictChanged()
+    {
+        Console.WriteLine($"District selected: {formModel.districtId}");
+        municipalities.Clear();
+        formModel.municipalityId = 0;
+
+        if (formModel.districtId > 0)
+        {
+            try
+            {
+                municipalities = await Http.GetFromJsonAsync<List<MunicipalityDto>>($"api/Form/municipality/{formModel.districtId}") ?? new();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading municipalities: {ex.Message}");
+            }
+        }
+
+        StateHasChanged();
+    }
+    private async Task HandleSubmit()
+    {
+        if (string.IsNullOrWhiteSpace(formModel.fullName) ||
+            formModel.DOB == null ||
+            string.IsNullOrWhiteSpace(formModel.email) ||
+            string.IsNullOrWhiteSpace(formModel.phone) ||
+            formModel.provinceId == 0 ||
+            formModel.districtId == 0 ||
+            formModel.municipalityId == 0 ||
+            string.IsNullOrWhiteSpace(formModel.wardNo) ||
+            string.IsNullOrWhiteSpace(formModel.tole))
+        {
+            message = "❌ Please fill all fields.";
+            return;
+        }
+
+        try
+        {
+            await Http.PostAsJsonAsync("api/Form/submit", formModel);
+            message = "✅ Form submitted successfully!";
+            formModel = new FormModel(); // reset form
+            districts.Clear();
+            municipalities.Clear();
+        }
+        catch (Exception ex)
+        {
+            message = $"⚠️ Error: {ex.Message}";
+        }
+    }
+
+    public class ProvinceDto
+    {
+        public int provinceId { get; set; }
+        public string? provinceName { get; set; }
+    }
+
+    public class DistrictDto
+    {
+        public int districtId { get; set; }
+        public string? districtName { get; set; }
+        public int provinceId { get; set; }
+    }
+
+    public class MunicipalityDto
+    {
+        public int municipalityId { get; set; }
+        public string? municipalityName { get; set; }
+        public int districtId { get; set; }
+    }
+
+    public class FormModel
+    {
+        public string? fullName { get; set; }
+        public DateTime? DOB { get; set; }
+        public string? email { get; set; }
+        public string? phone { get; set; }
+        public int provinceId { get; set; }
+        public int districtId { get; set; }
+        public int municipalityId { get; set; }
+        public string? wardNo { get; set; }
+        public string? tole { get; set; }
+    }
+}
